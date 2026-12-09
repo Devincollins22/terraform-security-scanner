@@ -6,16 +6,61 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+  pull-requests: write   # only used to post the Mythos review comment
+
 jobs:
-  tfsec:
-    name: Run tfsec Security Scan
+  security-scan:
+    name: tfsec + Checkov + Mythos review
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Run tfsec
-        uses: aquasecurity/tfsec-action@v1.0.3
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
-          working_directory: .
+          python-version: "3.12"
+
+      - name: Install scanners
+        run: |
+          pip install checkov
+          curl -sL https://raw.githubusercontent.com/aquasecurity/tfsec/master/scripts/install_linux.sh | bash
+
+      # Save findings as JSON (soft-fail here so the review step can read them)
+      - name: Run tfsec (save results)
+        run: tfsec . --format json --out tfsec.json --soft-fail
+
+      - name: Run Checkov (save results)
+        run: checkov -d . -o json --soft-fail > checkov.json
+
+      # AI review: explains and ranks findings, suggests fixes. It never decides pass/fail.
+      - name: Claude Mythos review (pull requests only)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MYTHOS_MODEL: ${{ vars.MYTHOS_MODEL }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: python scripts/mythos_review.py
+
+      - name: Upload scan results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scan-results
+          path: |
+            tfsec.json
+            checkov.json
+
+      # Gate: the scanners decide pass/fail, not the AI.
+      - name: Fail build on security findings
+        run: |
+          status=0
+          tfsec . || status=1
+          checkov -d . --quiet --compact || status=1
+          exit $status
