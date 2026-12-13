@@ -24,7 +24,7 @@ flowchart LR
 | Gate: tfsec | `terraform/secure` | Fails the build |
 | Gate: Checkov | `terraform/secure` | Fails the build |
 | Gate: Gitleaks | Full git history | Fails the build |
-| Demo | `terraform/insecure` | Reports to the Security tab and job summary. Fails only if a scanner catches **nothing**, which would mean detection is broken. |
+| Demo | `terraform/insecure` | Reports to the job summary, and to the Security tab on `main`. Fails only if a scanner catches **nothing**, which would mean detection is broken. |
 
 ## Repository layout
 

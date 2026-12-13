@@ -3,7 +3,7 @@ name: Terraform Security Scan
 # Runs on every push and pull request to main.
 # The "Gate" jobs scan the real (secure) Terraform and FAIL the build on any finding.
 # The "Demo" job scans the intentionally bad code to prove the scanners catch it,
-# without blocking the build, and publishes the findings to the GitHub Security tab.
+# without blocking the build, and (on main) publishes the findings to the GitHub Security tab.
 
 on:
   push:
@@ -106,20 +106,23 @@ jobs:
           if any(n == 0 for n in counts.values()):
               sys.exit("A scanner found nothing in the insecure demo code, so detection is broken.")
           PY
+      # Uploads run on main only. On pull requests the gate jobs decide pass or fail;
+      # uploading demo findings there would make GitHub's code scanning check fail
+      # the PR on code that is supposed to be insecure.
       - name: Upload tfsec results to Security tab
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: tfsec.sarif
           category: tfsec
       - name: Upload Checkov results to Security tab
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: checkov.sarif
           category: checkov
       - name: Upload Gitleaks results to Security tab
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: gitleaks.sarif
