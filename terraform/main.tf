@@ -1,5 +1,5 @@
 # 5 secure resources and 5 insecure resources.
-# Each insecure resource has ONE planted mistake (marked with "MISTAKE").
+# Each insecure resource had ONE planted mistake. All 5 are now fixed (marked "FIXED").
 # This file is for scanning practice only. Do not deploy it.
 
 provider "aws" {
@@ -58,44 +58,44 @@ resource "aws_kms_key" "good_key" {
   enable_key_rotation = true
 }
 
-# =====================  INSECURE  =====================
+# =====================  INSECURE (now fixed)  =====================
 
-# 1. Firewall: SSH open to the whole internet
+# 1. Firewall: was SSH open to the whole internet
 resource "aws_security_group" "bad_ssh" {
   name        = "bad-ssh"
-  description = "SSH from anywhere"
+  description = "SSH from office network only"
   ingress {
-    description = "SSH from anywhere"
+    description = "SSH from office"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"] # MISTAKE: anyone on the internet can reach port 22
+    cidr_blocks = ["10.0.0.0/16"] # FIXED: was 0.0.0.0/0 (the whole internet)
   }
 }
 
-# 2. Disk: not encrypted
+# 2. Disk: was not encrypted
 resource "aws_ebs_volume" "bad_disk" {
   availability_zone = "us-east-1a"
   size              = 10
-  encrypted         = false # MISTAKE: data is stored unencrypted
+  encrypted         = true # FIXED: was false
 }
 
-# 3. Permissions: full admin on everything
+# 3. Permissions: was full admin on everything
 resource "aws_iam_policy" "bad_policy" {
   name = "bad-admin"
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
       Effect   = "Allow"
-      Action   = "*" # MISTAKE: allows every action...
-      Resource = "*" # ...on every resource
+      Action   = ["s3:GetObject"]                     # FIXED: was "*" (every action)
+      Resource = ["arn:aws:s3:::company-reports/*"] # FIXED: was "*" (every resource)
     }]
   })
 }
 
-# 4. Password rules: passwords can be very short
+# 4. Password rules: passwords could be very short
 resource "aws_iam_account_password_policy" "bad_passwords" {
-  minimum_password_length      = 6 # MISTAKE: should be at least 14
+  minimum_password_length      = 14 # FIXED: was 6
   require_uppercase_characters = true
   require_lowercase_characters = true
   require_numbers              = true
@@ -104,8 +104,8 @@ resource "aws_iam_account_password_policy" "bad_passwords" {
   max_password_age             = 90
 }
 
-# 5. Encryption key: never rotated
+# 5. Encryption key: was never rotated
 resource "aws_kms_key" "bad_key" {
   description         = "Bad encryption key"
-  enable_key_rotation = false # MISTAKE: the same key is used forever
+  enable_key_rotation = true # FIXED: was false
 }

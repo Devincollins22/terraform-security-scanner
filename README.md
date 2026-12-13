@@ -17,7 +17,7 @@ flowchart LR
 
 ## What's in the code
 
-[`terraform/main.tf`](terraform/main.tf) has **5 secure resources** and **5 insecure resources**. Each insecure resource has one planted mistake.
+[`terraform/main.tf`](terraform/main.tf) started with **5 secure resources** and **5 insecure resources**. Each insecure resource had one planted mistake, and all 5 are now fixed.
 
 | # | Resource | Secure version | Planted mistake |
 |---|---|---|---|
@@ -55,14 +55,14 @@ _Screenshot of the Claude Mythos findings goes here._
 
 I fixed all 5 mistakes using the suggestions, after checking each one against the scanner output.
 
-_Link to the fix commit goes here._
+See [PR 5](https://github.com/Devincollins22/terraform-security-scanner/pull/5). Each fix is marked with a `FIXED` comment in [`terraform/main.tf`](terraform/main.tf).
 
 ## Step 4: Rescan (after)
 
 | Scanner | Before | After |
 |---|---|---|
-| tfsec | 6 | _fill in_ |
-| Checkov | 13 failed | _fill in_ |
+| tfsec | 6 | 0 |
+| Checkov | 13 failed | 0 failed (55 passed) |
 
 _Screenshot of the clean rescan goes here._
 
