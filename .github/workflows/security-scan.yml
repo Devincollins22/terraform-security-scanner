@@ -1,8 +1,6 @@
 name: Terraform Security Scan
 
-# 1. Run three security scanners on the Terraform code.
-# 2. Save each scanner's results as a JSON file.
-# 3. Send the JSON files to Claude to write a plain-English security report.
+# Runs tfsec and Checkov on the Terraform code and saves the results as JSON files.
 
 on:
   push:
@@ -21,45 +19,21 @@ jobs:
       - name: Get the code
         uses: actions/checkout@v6
 
-      - name: Install the scanners
+      - name: Install tfsec and Checkov
         run: |
           curl -sSL -o tfsec https://github.com/aquasecurity/tfsec/releases/download/v1.28.14/tfsec-linux-amd64
           chmod +x tfsec && sudo mv tfsec /usr/local/bin/
-          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar xz gitleaks
-          sudo mv gitleaks /usr/local/bin/
-          pip install checkov -r scripts/requirements.txt
+          pip install checkov
           mkdir -p results
 
-      - name: Run tfsec (finds misconfigurations)
+      - name: Run tfsec
         run: tfsec terraform --soft-fail --format json --out results/tfsec.json
 
-      - name: Run Checkov (finds misconfigurations)
+      - name: Run Checkov
         run: checkov -d terraform --framework terraform --output json --soft-fail --quiet > results/checkov.json
 
-      - name: Run Gitleaks (finds secrets in code)
-        run: gitleaks dir terraform --redact --exit-code 0 --report-format json --report-path results/gitleaks.json
-
-      - name: Save the JSON results
+      - name: Save the JSON files
         uses: actions/upload-artifact@v4
         with:
           name: scan-results-json
           path: results/
-
-      - name: Ask Claude to write the report
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL || 'claude-mythos-5-2' }}
-        run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "No ANTHROPIC_API_KEY secret is set, so the Claude report was skipped." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          python scripts/generate_report.py results security-report.md
-          cat security-report.md >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Save the report
-        if: hashFiles('security-report.md') != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: security-report
-          path: security-report.md
