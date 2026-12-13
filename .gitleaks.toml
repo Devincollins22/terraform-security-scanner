@@ -1,8 +1,0 @@
-# Gitleaks config: use the default rules, but skip the intentionally insecure demo folder
-# in the main gate. The "insecure-demo" job scans that folder separately to prove detection.
-[extend]
-useDefault = true
-
-[allowlist]
-description = "Intentionally insecure demo code"
-paths = ['''terraform/insecure/''']
