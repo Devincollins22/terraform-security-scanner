@@ -38,8 +38,3 @@ resource "aws_ebs_volume" "data" {
   size              = 10
   encrypted         = false
 }
-
-# Mistake 4: A secret API key written directly in the code (fake, randomly generated)
-locals {
-  api_key = "e8e4a08361a68bdb2089e973b6be5078"
-}
