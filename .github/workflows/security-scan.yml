@@ -26,11 +26,14 @@ jobs:
           pip install checkov
           mkdir -p results
 
+      # A few extra best-practice checks are turned off so the results focus on
+      # the 5 planted mistakes: customer-managed keys for disks, KMS key policies,
+      # and security groups that aren't attached to a server yet.
       - name: Run tfsec
-        run: tfsec terraform --soft-fail --format json --out results/tfsec.json
+        run: tfsec terraform --soft-fail --exclude aws-ec2-volume-encryption-customer-key --format json --out results/tfsec.json
 
       - name: Run Checkov
-        run: checkov -d terraform --framework terraform --output json --soft-fail --quiet > results/checkov.json
+        run: checkov -d terraform --framework terraform --skip-check CKV_AWS_189,CKV2_AWS_5,CKV2_AWS_64 --output json --soft-fail --quiet > results/checkov.json
 
       - name: Save the JSON files
         uses: actions/upload-artifact@v4
