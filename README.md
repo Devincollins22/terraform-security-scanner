@@ -53,13 +53,3 @@ Raw scanner output is long. 19 findings from two tools are really only 5 problem
 📄 **Full report:** [Terraform-Security-Scan-Report.pdf](docs/Terraform-Security-Scan-Report.pdf). It covers what each tool caught, the risk scores, the fix-first plan, and before and after code.
 
 **Why this is faster and smarter:** the scanners find the problems, Claude turns hundreds of lines of JSON into a short, ranked to-do list with ready-to-use fixes, and I check each fix before applying it. Rescanning after the fixes proves they worked.
-
-## Run it locally
-
-```bash
-mkdir -p results
-tfsec terraform --soft-fail --exclude aws-ec2-volume-encryption-customer-key --format json --out results/tfsec.json
-checkov -d terraform --framework terraform --skip-check CKV_AWS_189,CKV2_AWS_5,CKV2_AWS_64 --output json --soft-fail --quiet > results/checkov.json
-```
-
-The workflow turns off three best-practice checks that don't apply to this demo, so the results focus on the 5 planted mistakes.
