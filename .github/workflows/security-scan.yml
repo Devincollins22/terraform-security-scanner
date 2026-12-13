@@ -1,0 +1,129 @@
+name: Terraform Security Scan
+
+# Runs on every push and pull request to main.
+# The "Gate" jobs scan the real (secure) Terraform and FAIL the build on any finding.
+# The "Demo" job scans the intentionally bad code to prove the scanners catch it,
+# without blocking the build, and (on main) publishes the findings to the GitHub Security tab.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TFSEC_VERSION: v1.28.14
+  GITLEAKS_VERSION: 8.28.0
+  SECURE_DIR: terraform/secure
+  DEMO_DIR: terraform/insecure
+
+jobs:
+  tfsec:
+    name: "Gate: tfsec"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install tfsec
+        run: |
+          curl -sSL -o tfsec "https://github.com/aquasecurity/tfsec/releases/download/${TFSEC_VERSION}/tfsec-linux-amd64"
+          chmod +x tfsec && sudo mv tfsec /usr/local/bin/
+      - name: Scan secure Terraform (fails on any finding)
+        run: tfsec "$SECURE_DIR" --no-color
+
+  checkov:
+    name: "Gate: Checkov"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Scan secure Terraform (fails on any finding)
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform/secure
+          framework: terraform
+          quiet: true
+          soft_fail: false
+
+  gitleaks:
+    name: "Gate: Gitleaks secrets scan"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0 # scan full git history, not just the latest commit
+      - name: Install Gitleaks
+        run: |
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+      - name: Scan repo history for secrets (demo folder allowlisted in .gitleaks.toml)
+        run: gitleaks git . --redact --verbose
+
+  insecure-demo:
+    name: "Demo: scanners catch planted misconfigurations"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write # upload SARIF to the Security tab
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install tfsec and Gitleaks
+        run: |
+          curl -sSL -o tfsec "https://github.com/aquasecurity/tfsec/releases/download/${TFSEC_VERSION}/tfsec-linux-amd64"
+          chmod +x tfsec && sudo mv tfsec /usr/local/bin/
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+      - name: tfsec on insecure code
+        run: |
+          tfsec "$DEMO_DIR" --no-color --soft-fail
+          tfsec "$DEMO_DIR" --soft-fail --format sarif --out tfsec.sarif
+      - name: Checkov on insecure code
+        uses: bridgecrewio/checkov-action@v12
+        with:
+          directory: terraform/insecure
+          framework: terraform
+          quiet: true
+          soft_fail: true
+          output_format: cli,sarif
+          output_file_path: console,checkov.sarif
+      - name: Gitleaks on insecure code
+        run: gitleaks dir "$DEMO_DIR" --redact --verbose --exit-code 0 --report-format sarif --report-path gitleaks.sarif
+      - name: Check every scanner caught something, and write a summary
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          counts = {}
+          for tool, path in [("tfsec", "tfsec.sarif"), ("Checkov", "checkov.sarif"), ("Gitleaks", "gitleaks.sarif")]:
+              data = json.load(open(path))
+              counts[tool] = sum(len(r.get("results", [])) for r in data["runs"])
+          lines = ["## Insecure demo: findings per scanner", "", "| Scanner | Findings |", "|---|---|"]
+          lines += [f"| {t} | {n} |" for t, n in counts.items()]
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("\n".join(lines) + "\n")
+          print(counts)
+          if any(n == 0 for n in counts.values()):
+              sys.exit("A scanner found nothing in the insecure demo code, so detection is broken.")
+          PY
+      # Uploads run on main only. On pull requests the gate jobs decide pass or fail;
+      # uploading demo findings there would make GitHub's code scanning check fail
+      # the PR on code that is supposed to be insecure.
+      - name: Upload tfsec results to Security tab
+        if: always() && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: tfsec.sarif
+          category: tfsec
+      - name: Upload Checkov results to Security tab
+        if: always() && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: checkov.sarif
+          category: checkov
+      - name: Upload Gitleaks results to Security tab
+        if: always() && github.event_name != 'pull_request'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: gitleaks.sarif
+          category: gitleaks
